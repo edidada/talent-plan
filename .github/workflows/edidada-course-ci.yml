@@ -17,19 +17,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ["1", "2", "4", "5"]
+        include:
+          # project-1/2/4 在 1.65 上可以正常构建与测试
+          - project: "1"
+            toolchain: "1.65.0"
+          - project: "2"
+            toolchain: "1.65.0"
+          - project: "4"
+            toolchain: "1.65.0"
+          # project-5 的 sled 0.22 / tokio 0.1 依赖链里锁死 crossbeam-epoch 0.7.1,
+          # 它用 mem::uninitialized 构造 epoch::Local, 在 1.60 之后的 rustc 上
+          # 会运行时 panic("attempted to leave type uninitialized"), 故沿用 2020 年的 1.45
+          - project: "5"
+            toolchain: "1.45.0"
     defaults:
       run:
         working-directory: courses/rust/projects/project-${{ matrix.project }}
     steps:
       - uses: actions/checkout@v4
 
-      # 课程代码基于 2020 年前后的工具链, 用 1.65 可以避免新版 rustc 对
-      # const_fn 等旧依赖的兼容性问题
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.65.0
+          toolchain: ${{ matrix.toolchain }}
 
       - name: Cache cargo registry and target
         uses: actions/cache@v4
@@ -38,9 +48,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             courses/rust/projects/project-${{ matrix.project }}/target
-          key: ${{ runner.os }}-cargo-p${{ matrix.project }}-1.65-${{ hashFiles(format('courses/rust/projects/project-{0}/Cargo.lock', matrix.project)) }}
+          key: ${{ runner.os }}-cargo-p${{ matrix.project }}-${{ matrix.toolchain }}-${{ hashFiles(format('courses/rust/projects/project-{0}/Cargo.lock', matrix.project)) }}
           restore-keys: |
-            ${{ runner.os }}-cargo-p${{ matrix.project }}-1.65-
+            ${{ runner.os }}-cargo-p${{ matrix.project }}-${{ matrix.toolchain }}-
 
       - name: Show toolchain
         run: |
