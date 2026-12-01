@@ -1,0 +1,52 @@
+name: edidada CI (talent-plan rust projects)
+
+on:
+  push:
+    branches:
+      - "edidada/course"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  project-tests:
+    name: project-${{ matrix.project }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ["1", "2", "3", "4", "5"]
+    defaults:
+      run:
+        working-directory: courses/rust/projects/project-${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            courses/rust/projects/project-${{ matrix.project }}/target
+          key: ${{ runner.os }}-cargo-p${{ matrix.project }}-${{ hashFiles(format('courses/rust/projects/project-{0}/Cargo.lock', matrix.project)) }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-p${{ matrix.project }}-
+
+      - name: Show toolchain
+        run: |
+          rustc -V
+          cargo -V
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Build and test
+        run: cargo test --verbose
