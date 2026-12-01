@@ -18,6 +18,16 @@ fn wait_for_server(addr: &str) {
     panic!("server on {} did not start listening in time", addr);
 }
 
+/// 等待上一个服务端进程真正释放端口(Child::kill 是异步的, 端口可能仍被占用导致新服务端 bind 失败)
+fn wait_for_port_free(addr: &str) {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(addr).is_err() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 // `kvs-client` with no args should exit with a non-zero code.
 #[test]
 fn client_cli_no_args() {
@@ -304,6 +314,7 @@ fn cli_access_server(engine: &str, addr: &str) {
 
     sender.send(()).unwrap();
     handle.join().unwrap();
+    wait_for_port_free(addr);
 
     // Reopen and check value
     let (sender, receiver) = mpsc::sync_channel(0);
