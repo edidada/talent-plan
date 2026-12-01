@@ -21,24 +21,22 @@ jobs:
           # project-1/2/4 在 1.65 上可以正常构建与测试
           - project: "1"
             toolchain: "1.65.0"
-            offline: ""
           - project: "2"
             toolchain: "1.65.0"
-            offline: ""
           - project: "4"
             toolchain: "1.65.0"
-            offline: ""
-          # project-5 的 sled 0.22 / tokio 0.1 依赖链锁死 crossbeam-epoch 0.7.1 与
-          # futures 0.1 的 Task, 二者都用 mem::uninitialized 构造, 在 1.60 之后的
-          # rustc 上会运行时 panic("attempted to leave type ... uninitialized"),
-          # 因此沿用 2020 年的 1.45; 旧 cargo 已无法直接拉 crates.io-index,
-          # 改成先用 1.65 的 cargo 把依赖抓下来, 再让 1.45 离线构建
+          # project-5 的 sled 0.22 / tokio 0.1 依赖链锁死了 crossbeam-epoch 0.7.1
+          # 与 futures 0.1 的 Task, 两者都用 mem::uninitialized 构造对象,
+          # 在 1.60 之后的 rustc 上会 runtime panic("attempted to leave type ... uninitialized"),
+          # 因此沿用 2020 年的 1.45 工具链
           - project: "5"
             toolchain: "1.45.0"
-            offline: "--offline"
     defaults:
       run:
         working-directory: courses/rust/projects/project-${{ matrix.project }}
+    env:
+      # 1.45 的 libgit2 解析不了当前 crates.io-index, 改用 git 命令行拉索引
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -58,20 +56,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-p${{ matrix.project }}-${{ matrix.toolchain }}-
 
-      - name: Install fetch toolchain
-        if: matrix.project == '5'
-        run: rustup toolchain install 1.65.0 --profile minimal
-
-      # 1.45 的 cargo 已经无法解析当前 crates.io-index 的数据, 用 1.65 把依赖
-      # vendor 到本地, 再用 source replacement 让 1.45 完全离线构建
-      - name: Vendor dependencies
-        if: matrix.project == '5'
-        run: |
-          cargo +1.65.0 vendor --locked vendor > "$RUNNER_TEMP/vendor-config.toml"
-          mkdir -p .cargo
-          cp "$RUNNER_TEMP/vendor-config.toml" .cargo/config
-          cat .cargo/config
-
       - name: Show toolchain
         run: |
           rustc -V
@@ -79,9 +63,9 @@ jobs:
 
       # 集成测试会调用 target/debug 下的可执行文件, 需要先单独构建
       - name: Build
-        run: cargo build --verbose ${{ matrix.offline }}
+        run: cargo build --verbose
 
       # 集成测试会各自起 kvs-server 并占用固定端口, 并行跑会串端口;
       # --test-threads=1 串行执行, 同时 --lib --bins --tests 避开 doc-test 不接受该参数的问题
       - name: Test
-        run: cargo test --verbose ${{ matrix.offline }} --lib --bins --tests -- --test-threads=1
+        run: cargo test --verbose --lib --bins --tests -- --test-threads=1
