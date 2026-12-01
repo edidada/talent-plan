@@ -62,9 +62,15 @@ jobs:
         if: matrix.project == '5'
         run: rustup toolchain install 1.65.0 --profile minimal
 
-      - name: Fetch dependencies
+      # 1.45 的 cargo 已经无法解析当前 crates.io-index 的数据, 用 1.65 把依赖
+      # vendor 到本地, 再用 source replacement 让 1.45 完全离线构建
+      - name: Vendor dependencies
         if: matrix.project == '5'
-        run: cargo +1.65.0 fetch --locked
+        run: |
+          cargo +1.65.0 vendor --locked vendor > "$RUNNER_TEMP/vendor-config.toml"
+          mkdir -p .cargo
+          cp "$RUNNER_TEMP/vendor-config.toml" .cargo/config
+          cat .cargo/config
 
       - name: Show toolchain
         run: |
