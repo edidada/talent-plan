@@ -7,6 +7,17 @@ use std::thread;
 use std::time::Duration;
 use tempfile::TempDir;
 
+/// 等待服务端真正开始监听, 取代固定 sleep, 避免 CI 上偶发的 connection refused
+fn wait_for_server(addr: &str) {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(addr).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    panic!("server on {} did not start listening in time", addr);
+}
+
 // `kvs-client` with no args should exit with a non-zero code.
 #[test]
 fn client_cli_no_args() {
@@ -225,7 +236,7 @@ fn cli_access_server(engine: &str, addr: &str) {
         let _ = receiver.recv(); // wait for main thread to finish
         child.kill().expect("server exited before killed");
     });
-    thread::sleep(Duration::from_secs(1));
+    wait_for_server(addr);
 
     Command::cargo_bin("kvs-client")
         .unwrap()
@@ -306,7 +317,7 @@ fn cli_access_server(engine: &str, addr: &str) {
         let _ = receiver.recv(); // wait for main thread to finish
         child.kill().expect("server exited before killed");
     });
-    thread::sleep(Duration::from_secs(1));
+    wait_for_server(addr);
 
     Command::cargo_bin("kvs-client")
         .unwrap()
