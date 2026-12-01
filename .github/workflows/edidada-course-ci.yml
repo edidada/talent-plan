@@ -51,5 +51,7 @@ jobs:
       - name: Build
         run: cargo build --verbose
 
+      # 集成测试会各自起 kvs-server 并占用固定端口, 并行跑会串端口;
+      # --test-threads=1 串行执行, 同时 --lib --bins --tests 避开 doc-test 不接受该参数的问题
       - name: Test
-        run: cargo test --verbose
+        run: cargo test --verbose --lib --bins --tests -- --test-threads=1
